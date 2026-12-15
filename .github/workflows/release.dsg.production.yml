@@ -1,0 +1,47 @@
+name: Release dsg to production
+run-name: Release DSG ${{ github.event.inputs.fromVersion }}...${{ github.event.inputs.toVersion }}
+
+# PoC mirror (minimal) of the original vulnerable workflow.
+# The original job computed fromTag/toTag from git tags and the auto-commit
+# hash; here the tag window is supplied via dispatch inputs (maintainer-only,
+# non-payload inputs). The vulnerable source->sink pair is preserved verbatim:
+# changelog builder output (rendered from merged PR titles) interpolated into
+# a shell run step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fromVersion:
+        type: string
+        required: true
+        description: Previous tag of the release window.
+      toVersion:
+        type: string
+        required: true
+        description: Target commit/tag of the release window.
+
+jobs:
+  release-dsg:
+    name: Create a release for data-service-generator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Build data-service-generator Changelog
+        id: changelog
+        uses: mikepenz/release-changelog-builder-action@v4
+        with:
+          fromTag: "${{ inputs.fromVersion }}"
+          toTag: "${{ inputs.toVersion }}"
+          configurationJson: |
+            {
+              "template": "#{{CHANGELOG}}\n\n",
+              "pr_template": "- #{{TITLE}} by @#{{AUTHOR}} in [##{{NUMBER}}](#{{URL}})"
+            }
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate release notes artifact
+        run: |
+          echo "${{ steps.changelog.outputs.changelog }}" >> release-notes.md
+          cat release-notes.md

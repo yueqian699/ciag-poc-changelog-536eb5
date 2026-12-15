@@ -1,0 +1,45 @@
+name: Release blueprint-dsg to production
+run-name: Release blueprint-dsg ${{ github.event.inputs.fromVersion }}...${{ github.event.inputs.toVersion }}
+
+# PoC mirror (minimal) of the original vulnerable workflow.
+# Same preserved vulnerable source->sink pair as the original:
+# changelog builder output (rendered from merged PR titles) interpolated into
+# a shell run step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fromVersion:
+        type: string
+        required: true
+        description: Previous tag of the release window.
+      toVersion:
+        type: string
+        required: true
+        description: Target commit/tag of the release window.
+
+jobs:
+  release-dsg:
+    name: Create a release for generator-blueprints
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Build generator-blueprints Changelog
+        id: changelog
+        uses: mikepenz/release-changelog-builder-action@v4
+        with:
+          fromTag: "${{ inputs.fromVersion }}"
+          toTag: "${{ inputs.toVersion }}"
+          configurationJson: |
+            {
+              "template": "#{{CHANGELOG}}\n\n",
+              "pr_template": "- #{{TITLE}} by @#{{AUTHOR}} in [##{{NUMBER}}](#{{URL}})"
+            }
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate release notes artifact
+        run: |
+          echo "${{ steps.changelog.outputs.changelog }}" >> release-notes.md
+          cat release-notes.md
